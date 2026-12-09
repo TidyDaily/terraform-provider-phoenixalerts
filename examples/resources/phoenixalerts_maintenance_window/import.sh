@@ -1,0 +1,1 @@
+terraform import phoenixalerts_maintenance_window.db_upgrade <maintenance_window_id>

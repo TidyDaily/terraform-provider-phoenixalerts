@@ -1,0 +1,1 @@
+terraform import phoenixalerts_escalation_policy.platform_default <policy_id>

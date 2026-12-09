@@ -63,14 +63,15 @@ func (u *UserRef) UnmarshalJSON(b []byte) error {
 }
 
 type User struct {
-	ID             string          `json:"id"`
-	JiraAccountID  string          `json:"jira_account_id"`
-	DisplayName    string          `json:"display_name"`
-	Email          string          `json:"email"`
-	Timezone       *string         `json:"timezone"`
-	Role           string          `json:"role"`
-	Status         string          `json:"status"`
-	ContactMethods []ContactMethod `json:"contact_methods"` // with ?expand=contact_methods (D)
+	ID            string  `json:"id"`
+	JiraAccountID string  `json:"jira_account_id"`
+	DisplayName   string  `json:"display_name"`
+	Email         string  `json:"email"`
+	Timezone      *string `json:"timezone"`
+	Role          string  `json:"role"`
+	Status        string  `json:"status"`
+	// contact_methods is left out on purpose: live GET /v1/users returns a summary
+	// object {"email":{"status"},"phone":{"status"}} (M), not the documented array.
 }
 
 type ContactMethod struct {

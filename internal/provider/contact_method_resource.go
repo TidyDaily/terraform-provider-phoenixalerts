@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -123,7 +124,11 @@ func (m contactMethodModel) body() map[string]any {
 // find reads one contact method. No single-item GET is documented, so list users with
 // ?expand=contact_methods (D) and search (U: that every user's methods are returned this way).
 func (r *contactMethodResource) find(ctx context.Context, userID, id string) (*client.ContactMethod, error) {
-	users, err := client.ListAll[client.User](ctx, r.client, "/users", url.Values{"status": {"ALL"}, "expand": {"contact_methods"}})
+	type userContacts struct {
+		ID             string          `json:"id"`
+		ContactMethods json.RawMessage `json:"contact_methods"`
+	}
+	users, err := client.ListAll[userContacts](ctx, r.client, "/users", url.Values{"status": {"ALL"}, "expand": {"contact_methods"}})
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +136,13 @@ func (r *contactMethodResource) find(ctx context.Context, userID, id string) (*c
 		if u.ID != userID {
 			continue
 		}
-		for _, cm := range u.ContactMethods {
+		// Documented as an array; live GET /users returns a per-type status summary (M)
+		// with no ids. The expanded shape is not measured, so fail clearly instead of guessing.
+		var cms []client.ContactMethod
+		if err := json.Unmarshal(u.ContactMethods, &cms); err != nil {
+			return nil, fmt.Errorf("contact_methods on GET /users is not an array; the ?expand=contact_methods shape is not measured yet: %w", err)
+		}
+		for _, cm := range cms {
 			if cm.ID == id {
 				return &cm, nil
 			}

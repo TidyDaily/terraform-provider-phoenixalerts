@@ -419,6 +419,9 @@ func (f *fakeAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 				cms = append(cms, contactJSON(c))
 			}
 			o["contact_methods"] = cms
+		} else {
+			// Measured live shape (M): a per-type summary, not the documented array.
+			o["contact_methods"] = obj{"email": obj{"status": "OPAQUE"}, "phone": obj{"status": "OPAQUE"}}
 		}
 		items = append(items, o)
 	}

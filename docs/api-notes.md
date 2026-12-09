@@ -64,6 +64,8 @@ Working delete order (M): repoint the last policy step to a `USER` target with e
 | `POST /v1/users` | `jira_account_id` (1–256, req), `display_name` (1–256, req), `email` (req, seeded as first contact method), `role` `OWNER`/`MEMBER`, `timezone` (IANA or null). 201; 200 + `reactivated:true` for an inactive user; 409 if active | D |
 | User object | `object:"user"`, `id`, `jira_account_id`, `display_name`, `email`, `timezone`, `role`, `status`, `created_at`, `updated_at`, `teams[]`, `reactivated` | D |
 | `GET /v1/users` | `?jira_account_id=`, `?status=ACTIVE|INACTIVE|ALL` (default ACTIVE), `?expand=contact_methods,teams` | D |
+| `contact_methods` on users in `GET /v1/users` | documented as an array; **measured wrong** (2026-12-09): live returns a per-type summary `{"email":{"status":<string>},"phone":{"status":<string>}}` with no id, address or number. Status values not captured; treat as opaque. The provider ignores it on user lookups | **M (docs wrong)** |
+| `contact_methods` with `?expand=contact_methods` | documented as an array of contact method objects; not measured. The contact method resource read needs this and fails with a clear error if it is not an array | **U** |
 | `GET/PATCH/DELETE /v1/users/{uuid}` | **not documented, not measured**; the provider does not call them | U |
 
 ## Contact methods: `/v1/users/{uuid}/contact-methods`

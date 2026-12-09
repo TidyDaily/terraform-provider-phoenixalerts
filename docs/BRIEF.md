@@ -2,7 +2,7 @@
 
 Build a Terraform provider for the Phoenix Alerts Management API
 (`https://api.phoenixalerts.com/v1`). The vendor publishes no provider; this one is
-ours. Owner: @eduardoleal. The repo is public: keep it free of any employer- or customer-specific names, topology or data.
+ours. Owner: the TidyDaily Platform team; maintainer: @eduardoleal. The repo is public: keep it free of any employer- or customer-specific names, topology or data.
 
 ## Goal
 

@@ -1,4 +1,4 @@
-module github.com/eduardoleal/terraform-provider-phoenixalerts
+module github.com/TidyDaily/terraform-provider-phoenixalerts
 
 go 1.27.4
 

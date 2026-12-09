@@ -15,7 +15,7 @@ Manage a Phoenix Alerts account (teams, members, schedules, escalation policies,
 terraform {
   required_providers {
     phoenixalerts = {
-      source = "eduardoleal/phoenixalerts"
+      source = "tidydaily/phoenixalerts"
     }
   }
 }

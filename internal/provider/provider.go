@@ -12,7 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/eduardoleal/terraform-provider-phoenixalerts/internal/client"
+	"github.com/TidyDaily/terraform-provider-phoenixalerts/internal/client"
 )
 
 var _ provider.Provider = &phoenixProvider{}

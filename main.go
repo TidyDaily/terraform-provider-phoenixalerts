@@ -7,7 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 
-	"github.com/eduardoleal/terraform-provider-phoenixalerts/internal/provider"
+	"github.com/TidyDaily/terraform-provider-phoenixalerts/internal/provider"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -19,7 +19,7 @@ func main() {
 	flag.Parse()
 
 	err := providerserver.Serve(context.Background(), provider.New(version), providerserver.ServeOpts{
-		Address: "registry.terraform.io/eduardoleal/phoenixalerts",
+		Address: "registry.terraform.io/tidydaily/phoenixalerts",
 		Debug:   debug,
 	})
 	if err != nil {

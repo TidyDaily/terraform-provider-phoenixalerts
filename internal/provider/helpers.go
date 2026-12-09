@@ -10,7 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
-	"github.com/eduardoleal/terraform-provider-phoenixalerts/internal/client"
+	"github.com/TidyDaily/terraform-provider-phoenixalerts/internal/client"
 )
 
 // clientFrom extracts the API client set by Configure. data is nil during validation.

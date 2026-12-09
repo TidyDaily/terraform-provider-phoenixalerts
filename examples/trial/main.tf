@@ -4,7 +4,7 @@
 terraform {
   required_providers {
     phoenixalerts = {
-      source = "eduardoleal/phoenixalerts"
+      source = "tidydaily/phoenixalerts"
     }
   }
 }

@@ -11,6 +11,13 @@ Every resource supports `terraform import`. Reference docs are in [`docs/`](docs
 examples in [`examples/`](examples/). [`docs/api-notes.md`](docs/api-notes.md) records which API
 facts were measured, which are only documented by the vendor, and which are unverified.
 
+## Ownership
+
+Owned by the TidyDaily Platform team; maintainer: @eduardoleal.
+
+This repository is public. Keep employer and customer names, topology and data out of code,
+examples, tests, issues and pull requests. Use placeholders such as `pm_EXAMPLE` for keys.
+
 ## Authentication
 
 Set `PHOENIXALERTS_API_KEY` to a management key (`pm_...`). Ingestion (`pi_`) and read-only

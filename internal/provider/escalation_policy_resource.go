@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 
 	"github.com/TidyDaily/terraform-provider-phoenixalerts/internal/client"
 )
@@ -152,9 +153,14 @@ func (r *escalationPolicyResource) ValidateConfig(ctx context.Context, req resou
 	if resp.Diagnostics.HasError() || steps.IsNull() || steps.IsUnknown() {
 		return
 	}
-	var list []stepModel
-	resp.Diagnostics.Append(steps.ElementsAs(ctx, &list, false)...)
-	for i, s := range list {
+	for i, e := range steps.Elements() {
+		// A step picked by a condition unknown until apply is an unknown object: check it then.
+		obj, ok := e.(types.Object)
+		if !ok || obj.IsUnknown() || obj.IsNull() {
+			continue
+		}
+		var s stepModel
+		resp.Diagnostics.Append(obj.As(ctx, &s, basetypes.ObjectAsOptions{})...)
 		if s.TargetType.IsUnknown() || s.TargetType.IsNull() {
 			continue
 		}
@@ -294,6 +300,8 @@ func (r *escalationPolicyResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 	plan.ID = types.StringValue(p.ID)
+	// Save the ID now: if the read below fails, Terraform taints the policy instead of losing it.
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	// The create response does not embed steps (D); read the whole policy back.
 	r.refresh(ctx, &plan, &resp.Diagnostics)
 	if !resp.Diagnostics.HasError() {

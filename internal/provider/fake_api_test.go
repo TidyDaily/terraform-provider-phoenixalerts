@@ -25,6 +25,7 @@ type fakeAPI struct {
 	windows  map[string]*fWindow
 	calls    []string // "METHOD path" of every request
 	bodies   []map[string]any
+	fail     map[string]int // route ("PATCH teams/{}/members/{}") -> 500s left to return
 }
 
 type fTeam struct {
@@ -77,7 +78,7 @@ const fakeStamp = "2026-12-09T16:03:21.200Z"
 func newFakeAPI(t *testing.T) (*fakeAPI, string) {
 	f := &fakeAPI{
 		teams: map[string]*fTeam{}, users: map[string]*fUser{}, policies: map[string]*fPolicy{},
-		services: map[string]*fService{}, windows: map[string]*fWindow{},
+		services: map[string]*fService{}, windows: map[string]*fWindow{}, fail: map[string]int{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
@@ -183,6 +184,11 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		} else {
 			route += "/" + p[i]
 		}
+	}
+	if f.fail[route] > 0 {
+		f.fail[route]--
+		apiError(w, http.StatusInternalServerError, "INTERNAL", "injected failure")
+		return
 	}
 	switch route {
 	case "POST teams":

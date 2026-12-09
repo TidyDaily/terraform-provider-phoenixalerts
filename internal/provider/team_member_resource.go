@@ -121,6 +121,9 @@ func (r *teamMemberResource) Create(ctx context.Context, req resource.CreateRequ
 		addAPIError(&resp.Diagnostics, "add team member", err)
 		return
 	}
+	// Save the member now: if a call below fails, Terraform taints it instead of losing it.
+	plan.ID = types.StringValue(plan.TeamID.ValueString() + "/" + plan.UserID.ValueString())
+	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	// POST takes no in_rotation (D); set it with PATCH when configured.
 	if !plan.InRotation.IsUnknown() && !plan.InRotation.IsNull() {
 		if _, err := r.client.Do(ctx, http.MethodPatch, plan.path(), map[string]any{"in_rotation": plan.InRotation.ValueBool()}, nil); err != nil {

@@ -467,3 +467,44 @@ func TestKeepTime(t *testing.T) {
 		t.Errorf("null prior: got %s", got)
 	}
 }
+
+// A create whose follow-up call fails must still record the new object, so the next apply
+// replaces it (tainted) instead of creating a duplicate or hitting "already a member".
+func TestCreateFollowUpFailureKeepsState(t *testing.T) {
+	f, url := newFakeAPI(t)
+	ids := map[string]string{"ALICE": f.seedUser("jira-alice", "Alice", "alice@example.com")}
+	f.fail["PATCH teams/{}/members/{}"] = 1
+	f.fail["GET escalation-policies/{}"] = 1
+	cfg := hcl(url, ids, `
+resource "phoenixalerts_team" "t" { name = "Retry" }
+resource "phoenixalerts_team_member" "a" {
+  team_id     = phoenixalerts_team.t.id
+  user_id     = "ALICE"
+  in_rotation = false
+}
+resource "phoenixalerts_escalation_policy" "p" {
+  team_id = phoenixalerts_team.t.id
+  name    = "Secondary"
+  steps   = [{ wait_seconds = 0, target_type = "USER", target_user_id = "ALICE" }]
+}
+`)
+	unitTest(t, f, resource.TestCase{
+		CheckDestroy: checkEmpty(f),
+		Steps: []resource.TestStep{
+			{Config: cfg, ExpectError: regexp.MustCompile(`injected failure`)},
+			{Config: cfg, Check: func(*terraform.State) error {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				if n := len(f.policies); n != 1 {
+					return fmt.Errorf("want 1 policy, got %d", n)
+				}
+				for _, tm := range f.teams {
+					if len(tm.Members) != 1 || tm.Members[0].InRotation {
+						return fmt.Errorf("want one member out of rotation, got %+v", tm.Members)
+					}
+				}
+				return nil
+			}},
+		},
+	})
+}

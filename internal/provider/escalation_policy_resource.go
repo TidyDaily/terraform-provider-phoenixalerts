@@ -169,13 +169,13 @@ func (r *escalationPolicyResource) ValidateConfig(ctx context.Context, req resou
 		if isUser && s.TargetUserID.IsNull() {
 			resp.Diagnostics.AddAttributeError(p.AtName("target_user_id"), "Missing target_user_id", "A USER step needs target_user_id.")
 		}
-		if isUser && !s.TargetTeamID.IsNull() {
+		if isUser && !s.TargetTeamID.IsNull() && !s.TargetTeamID.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(p.AtName("target_team_id"), "Unexpected target_team_id", "A USER step must not set target_team_id.")
 		}
 		if !isUser && s.TargetTeamID.IsNull() {
 			resp.Diagnostics.AddAttributeError(p.AtName("target_team_id"), "Missing target_team_id", "A "+s.TargetType.ValueString()+" step needs target_team_id.")
 		}
-		if !isUser && !s.TargetUserID.IsNull() {
+		if !isUser && !s.TargetUserID.IsNull() && !s.TargetUserID.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(p.AtName("target_user_id"), "Unexpected target_user_id", "Only USER steps take target_user_id.")
 		}
 	}

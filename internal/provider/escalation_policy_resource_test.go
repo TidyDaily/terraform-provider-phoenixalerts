@@ -34,9 +34,24 @@ func TestValidateConfigSkipsUnknownStep(t *testing.T) {
 		"target_user_id": tftypes.NewValue(tftypes.String, nil),
 		"target_team_id": tftypes.NewValue(tftypes.String, nil),
 	})
+	// Target IDs unknown until apply (a conditional that may resolve to null) are checked then.
+	userStepUnknownTeam := tftypes.NewValue(stepTyp, map[string]tftypes.Value{
+		"wait_seconds":   tftypes.NewValue(tftypes.Number, 0),
+		"target_type":    tftypes.NewValue(tftypes.String, "USER"),
+		"target_user_id": tftypes.NewValue(tftypes.String, "u1"),
+		"target_team_id": tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+	})
+	teamStepUnknownUser := tftypes.NewValue(stepTyp, map[string]tftypes.Value{
+		"wait_seconds":   tftypes.NewValue(tftypes.Number, 0),
+		"target_type":    tftypes.NewValue(tftypes.String, "TEAM_FAN_OUT"),
+		"target_user_id": tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"target_team_id": tftypes.NewValue(tftypes.String, "t1"),
+	})
 	vals["steps"] = tftypes.NewValue(stepsTyp, []tftypes.Value{
 		tftypes.NewValue(stepTyp, tftypes.UnknownValue),
 		userStepWithoutUser,
+		userStepUnknownTeam,
+		teamStepUnknownUser,
 	})
 
 	var resp resource.ValidateConfigResponse

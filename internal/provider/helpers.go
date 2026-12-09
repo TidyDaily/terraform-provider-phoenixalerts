@@ -30,11 +30,12 @@ var conflictHints = map[string]string{
 	"TEAM_HAS_MEMBERS": "The team still has members. Remove its phoenixalerts_team_member resources first " +
 		"(make the team depend on them, or destroy them first).",
 	"LINKED_TARGET_LAST_TEAM_MEMBER": "This is the team's last member and an escalation policy step targets the team. " +
-		"Repoint that step to a USER target (target_user_id set, target_team_id unset), apply, then retry.",
+		"Repoint every step that targets the team to a USER target (target_user_id set, target_team_id unset), apply, then retry.",
 	"LAST_DEFAULT_POLICY_REQUIRED": "This is the team's last default escalation policy and cannot be deleted on its own; " +
-		"it goes when the team is deleted. To destroy the team: 1) repoint the policy's last step to a USER target " +
-		"(target_user_id set, target_team_id unset) and apply; 2) remove the team's members; 3) delete the team; " +
-		"4) remove the policy from state with `terraform state rm`. The provider does not do this automatically.",
+		"it goes when the team is deleted. To destroy the team: 1) Repoint every step that targets the team to a USER target " +
+		"(target_user_id set, target_team_id unset) and apply; 2) forget the policy without deleting it " +
+		"(`terraform state rm`, or a `removed` block with `destroy = false`) and remove its configuration and references; " +
+		"3) destroy the members, then the team. The provider does not do this automatically.",
 	"UNREACHABLE_TARGET_TEAM": "The target team has no member with a verified contact method. " +
 		"Verify a contact method for one of its members in the Phoenix Alerts app, then retry.",
 	"INVALID_STEP_TARGET": "USER targets need target_user_id and no target_team_id; TEAM_* targets need target_team_id and no target_user_id.",

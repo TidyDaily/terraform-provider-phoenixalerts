@@ -470,6 +470,38 @@ func TestKeepTime(t *testing.T) {
 
 // A create whose follow-up call fails must still record the new object, so the next apply
 // replaces it (tainted) instead of creating a duplicate or hitting "already a member".
+// A failed GET after a successful schedule PUT must keep the resource in state, so removing it
+// from config clears the rotation instead of leaving it behind untracked.
+func TestScheduleCreateReadFailureKeepsState(t *testing.T) {
+	f, url := newFakeAPI(t)
+	ids := map[string]string{"ALICE": f.seedUser("jira-alice", "Alice", "alice@example.com")}
+	f.fail["GET teams/{}/schedule"] = 1
+	team := `resource "phoenixalerts_team" "t" { name = "Sched" }`
+	unitTest(t, f, resource.TestCase{
+		CheckDestroy: checkEmpty(f),
+		Steps: []resource.TestStep{
+			{Config: hcl(url, ids, team+`
+resource "phoenixalerts_team_schedule" "s" {
+  team_id           = phoenixalerts_team.t.id
+  timezone          = "UTC"
+  rotation_start_at = "2026-12-14T09:00:00Z"
+  members           = ["ALICE"]
+}
+`), ExpectError: regexp.MustCompile(`injected failure`)},
+			{Config: hcl(url, ids, team), Check: func(*terraform.State) error {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				for _, tm := range f.teams {
+					if tm.Schedule != nil && len(tm.Schedule.Members) != 0 {
+						return fmt.Errorf("rotation left behind: %v", tm.Schedule.Members)
+					}
+				}
+				return nil
+			}},
+		},
+	})
+}
+
 func TestCreateFollowUpFailureKeepsState(t *testing.T) {
 	f, url := newFakeAPI(t)
 	ids := map[string]string{"ALICE": f.seedUser("jira-alice", "Alice", "alice@example.com")}

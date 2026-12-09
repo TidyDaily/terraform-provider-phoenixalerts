@@ -127,7 +127,8 @@ func (r *teamScheduleResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 	r.put(ctx, &plan, &resp.Diagnostics)
-	if !resp.Diagnostics.HasError() {
+	// put sets ID once the PUT succeeds: save state even if the follow-up GET failed, so Terraform taints instead of losing the rotation.
+	if !plan.ID.IsUnknown() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	}
 }

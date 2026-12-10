@@ -3,12 +3,12 @@
 page_title: "phoenixalerts_escalation_policy Resource - phoenixalerts"
 subcategory: ""
 description: |-
-  An escalation policy of a team: who is paged, in order, when an alert is not acknowledged. An alert is routed by its service's team and severity to the policy whose applicable_severities match, or to the team's default policy. Services cannot choose a policy. A team's last default policy cannot be deleted on its own; see the LAST_DEFAULT_POLICY_REQUIRED diagnostic.
+  An escalation policy of a team: who is paged, in order, when an alert is not acknowledged. An alert is routed by its service's team and severity to the policy whose applicable_severities match, or to the team's default policy. Services cannot choose a policy. Phoenix Alerts creates a default policy named <team name> Default with every team. Creating a policy with is_default = true adopts that policy (its name, steps and other fields are updated to match your configuration, and a warning is emitted) instead of creating a second one, which the API refuses with CONCURRENT_DEFAULT_CHANGE. The adopted policy is the team's last default policy, so deleting this resource fails with LAST_DEFAULT_POLICY_REQUIRED: the policy goes when its team is deleted. To release it first, forget it (terraform state rm, or a removed block with destroy = false); the team resource documents the full order. A policy with is_default = false is created normally.
 ---
 
 # phoenixalerts_escalation_policy (Resource)
 
-An escalation policy of a team: who is paged, in order, when an alert is not acknowledged. An alert is routed by its service's team and severity to the policy whose `applicable_severities` match, or to the team's default policy. Services cannot choose a policy. A team's last default policy cannot be deleted on its own; see the `LAST_DEFAULT_POLICY_REQUIRED` diagnostic.
+An escalation policy of a team: who is paged, in order, when an alert is not acknowledged. An alert is routed by its service's team and severity to the policy whose `applicable_severities` match, or to the team's default policy. Services cannot choose a policy. Phoenix Alerts creates a default policy named `<team name> Default` with every team. Creating a policy with `is_default = true` adopts that policy (its name, steps and other fields are updated to match your configuration, and a warning is emitted) instead of creating a second one, which the API refuses with `CONCURRENT_DEFAULT_CHANGE`. The adopted policy is the team's last default policy, so deleting this resource fails with `LAST_DEFAULT_POLICY_REQUIRED`: the policy goes when its team is deleted. To release it first, forget it (`terraform state rm`, or a `removed` block with `destroy = false`); the team resource documents the full order. A policy with `is_default = false` is created normally.
 
 ## Example Usage
 
@@ -65,7 +65,7 @@ resource "phoenixalerts_escalation_policy" "platform_critical" {
 
 - `applicable_severities` (Set of Number) Severities 1–5 this policy handles. Omit for all severities.
 - `auto_resolve_after_hours` (Number) Resolve unacknowledged alerts after this many hours, 1–720. Omit to never auto-resolve.
-- `is_default` (Boolean) Whether this is the team's default policy, used for severities no other policy covers. Left to the API when unset.
+- `is_default` (Boolean) Whether this is the team's default policy, used for severities no other policy covers. Left to the API when unset. When `true`, the team's existing auto-created default policy is adopted instead of a new one being created.
 - `repeat_count` (Number) Extra passes through the steps after the first, 0–9. Defaults to `0`.
 
 ### Read-Only

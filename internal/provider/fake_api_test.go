@@ -200,7 +200,7 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		list(w, r, items)
 	case "GET teams/{}", "PATCH teams/{}", "DELETE teams/{}":
-		f.team(w, r.Method, p[1], body)
+		f.team(w, r, p[1], body)
 	case "POST teams/{}/members", "PATCH teams/{}/members/{}", "DELETE teams/{}/members/{}":
 		f.member(w, r.Method, p, body)
 	case "GET teams/{}/schedule", "PUT teams/{}/schedule":
@@ -265,10 +265,47 @@ func (f *fakeAPI) createTeam(w http.ResponseWriter, b obj) {
 	}
 	t := &fTeam{ID: f.id("team"), Name: str(b, "name"), Key: key}
 	f.teams[t.ID] = t
+	// The live API creates a default policy with every team (M, 2026-12-10). Its steps were not
+	// captured, so the fake gives it none (U).
+	d := &fPolicy{ID: f.id("policy"), Name: t.Name + " Default", TeamID: t.ID, IsDefault: true}
+	f.policies[d.ID] = d
 	writeJSON(w, http.StatusCreated, f.teamJSON(t, false))
 }
 
-func (f *fakeAPI) team(w http.ResponseWriter, method, id string, b obj) {
+// teamPolicies lists a team's policies in ID order.
+func (f *fakeAPI) teamPolicies(teamID string) []*fPolicy {
+	var out []*fPolicy
+	for _, p := range f.policies {
+		if p.TeamID == teamID {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// defaultPolicyID returns the ID of the team's default policy, or "" when it has none.
+func (f *fakeAPI) defaultPolicyID(teamID string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.teamPolicies(teamID) {
+		if p.IsDefault {
+			return p.ID
+		}
+	}
+	return ""
+}
+
+// seedDefaultPolicyStep adds a step to a policy, as if the team's default policy had one already.
+func (f *fakeAPI) seedDefaultPolicyStep(policyID, userID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.policies[policyID]
+	p.Steps = append(p.Steps, &fStep{ID: f.id("step"), Order: 1, Wait: 0, Type: "USER", UserID: userID})
+}
+
+func (f *fakeAPI) team(w http.ResponseWriter, r *http.Request, id string, b obj) {
+	method := r.Method
 	t := f.teams[id]
 	if t == nil {
 		apiError(w, http.StatusNotFound, "NOT_FOUND", "team not found")
@@ -276,7 +313,15 @@ func (f *fakeAPI) team(w http.ResponseWriter, method, id string, b obj) {
 	}
 	switch method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, f.teamJSON(t, true))
+		o := f.teamJSON(t, true)
+		if strings.Contains(r.URL.Query().Get("expand"), "escalation_policies") {
+			ps := []any{}
+			for _, p := range f.teamPolicies(t.ID) {
+				ps = append(ps, f.policyJSON(p, false))
+			}
+			o["escalation_policies"] = ps
+		}
+		writeJSON(w, http.StatusOK, o)
 	case http.MethodPatch:
 		if v, ok := b["name"].(string); ok {
 			t.Name = v
@@ -601,6 +646,15 @@ func (f *fakeAPI) createPolicy(w http.ResponseWriter, b obj) {
 	if len(raw) == 0 {
 		apiError(w, http.StatusBadRequest, "INVALID_PAYLOAD", "steps required")
 		return
+	}
+	if v, _ := b["is_default"].(bool); v {
+		for _, o := range f.policies {
+			if o.TeamID == str(b, "team_uuid") && o.IsDefault {
+				// Fails every time, not only under concurrency (M, 2026-12-10).
+				apiError(w, http.StatusConflict, "CONCURRENT_DEFAULT_CHANGE", "The team's default escalation policy changed concurrently with this request. Retry.")
+				return
+			}
+		}
 	}
 	p := &fPolicy{ID: f.id("policy"), TeamID: str(b, "team_uuid")}
 	applyPolicy(p, b)

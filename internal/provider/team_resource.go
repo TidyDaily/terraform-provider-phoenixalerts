@@ -38,6 +38,8 @@ func (r *teamResource) Metadata(_ context.Context, req resource.MetadataRequest,
 func (r *teamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A team: the group of people who own a set of services. " +
+			"Creating a team also makes Phoenix Alerts create a default escalation policy named `<team name> Default`; " +
+			"declare a `phoenixalerts_escalation_policy` with `is_default = true` to adopt and manage it. " +
 			"Deleting a team fails while it has members or while its last default escalation policy still targets it; " +
 			"see the diagnostics for the order to follow.",
 		Attributes: map[string]schema.Attribute{

@@ -224,9 +224,50 @@ func TestConcurrentDefaultChangeHint(t *testing.T) {
 	var diags diag.Diagnostics
 	addAPIError(&diags, "create escalation policy", err)
 	got := diags.Errors()[0].Detail()
-	for _, want := range []string{"CONCURRENT_DEFAULT_CHANGE", "not a race", "<team name> Default", "import {", "expand=escalation_policies"} {
+	for _, want := range []string{"CONCURRENT_DEFAULT_CHANGE", "not a race", "<team name> Default", "import {\n  to = phoenixalerts_escalation_policy.", "\n  id = ", "expand=escalation_policies"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("hint is missing %q:\n%s", want, got)
 		}
 	}
+}
+
+// A failed adoption saves no state, so nothing is tainted: the retry adopts the same policy again,
+// and no policy is POSTed or deleted on either attempt.
+func TestCreateDefaultAdoptionRetryAfterStepFailure(t *testing.T) {
+	f, url := newFakeAPI(t)
+	alice := f.seedUser("jira-alice", "Alice", "alice@example.com")
+	bob := f.seedUser("jira-bob", "Bob", "bob@example.com")
+	team, def := f.seedTeamWithDefault()
+	f.seedDefaultPolicyStep(def, bob) // differs from the planned step, so a step PATCH happens
+	f.fail["PATCH escalation-policies/{}/steps/{}"] = 1
+	cfg := hcl(url, map[string]string{"TEAM": team, "ALICE": alice}, policyHCL("is_default = true"))
+	forget := hcl(url, map[string]string{"TEAM": team, "ALICE": alice}, `
+removed {
+  from = phoenixalerts_escalation_policy.p
+  lifecycle {
+    destroy = false
+  }
+}
+`)
+
+	unitTest(t, f, tfresource.TestCase{Steps: []tfresource.TestStep{
+		{Config: cfg, ExpectError: regexp.MustCompile(`injected failure`)},
+		{
+			Config: cfg,
+			Check: tfresource.ComposeAggregateTestCheckFunc(
+				tfresource.TestCheckResourceAttr("phoenixalerts_escalation_policy.p", "id", def),
+				tfresource.TestCheckResourceAttr("phoenixalerts_escalation_policy.p", "steps.0.target_user_id", alice),
+				func(*terraform.State) error {
+					if n := f.policyPosts(); n != 0 {
+						return fmt.Errorf("want no policy POST, got %d", n)
+					}
+					if f.called("DELETE /v1/escalation-policies/" + def) {
+						return fmt.Errorf("the adopted policy was deleted")
+					}
+					return nil
+				},
+			),
+		},
+		{Config: forget},
+	}})
 }

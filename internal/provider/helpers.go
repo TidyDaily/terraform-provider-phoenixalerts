@@ -39,9 +39,10 @@ var conflictHints = map[string]string{
 	"CONCURRENT_DEFAULT_CHANGE": "Despite the name, this is not a race (M). Phoenix Alerts creates a default escalation policy " +
 		"named \"<team name> Default\" with every team and refuses a second default for the team. The provider adopts that policy " +
 		"when `is_default = true`, so you see this only if its lookup missed it. Import the auto-created policy instead: find its id " +
-		"with GET /v1/teams/{team_uuid}?expand=escalation_policies (the entry with is_default true), add " +
-		"`import { to = phoenixalerts_escalation_policy.<name>, id = \"<policy uuid>\" }` and run the next plan; " +
-		"the following run updates the policy to match your configuration.",
+		"with GET /v1/teams/{team_uuid}?expand=escalation_policies (the entry with is_default true), add this block " +
+		"(one argument per line; HCL does not allow them on one line) and run the next plan; " +
+		"the following run updates the policy to match your configuration:\n\n" +
+		"import {\n  to = phoenixalerts_escalation_policy.<name>\n  id = \"<policy uuid>\"\n}",
 	"UNREACHABLE_TARGET_TEAM": "The target team has no member with a verified contact method. " +
 		"Verify a contact method for one of its members in the Phoenix Alerts app, then retry.",
 	"INVALID_STEP_TARGET": "USER targets need target_user_id and no target_team_id; TEAM_* targets need target_team_id and no target_user_id.",

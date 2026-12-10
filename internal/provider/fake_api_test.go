@@ -297,11 +297,12 @@ func (f *fakeAPI) defaultPolicyID(teamID string) string {
 }
 
 // seedDefaultPolicyStep adds a step to a policy, as if the team's default policy had one already.
+// Each step gets the next step_order: the API forbids duplicates.
 func (f *fakeAPI) seedDefaultPolicyStep(policyID, userID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	p := f.policies[policyID]
-	p.Steps = append(p.Steps, &fStep{ID: f.id("step"), Order: 1, Wait: 0, Type: "USER", UserID: userID})
+	p.Steps = append(p.Steps, &fStep{ID: f.id("step"), Order: int64(len(p.Steps)) + 1, Wait: 0, Type: "USER", UserID: userID})
 }
 
 func (f *fakeAPI) team(w http.ResponseWriter, r *http.Request, id string, b obj) {

@@ -2,7 +2,7 @@
 
 Base URL `https://api.phoenixalerts.com/v1`. Sources:
 
-- **M** (measured): measured against the live API on 2026-12-08/09 (see `BRIEF.md`).
+- **M** (measured): measured against the live API on 2026-12-08/09/10 (see `BRIEF.md`).
 - **D** (documented): vendor help articles, read 2026-12-09. Index:
   <https://help.phoenixincidents.com/en/articles/16777402-phoenix-alerts-management-api>.
 - **U** (unverified): inferred by us; neither measured nor documented. Each one is
@@ -28,6 +28,7 @@ Owner decisions on doc/measurement conflicts (2026-12-09) are listed at the end.
 | Call | Body / response | Source |
 |---|---|---|
 | `POST /v1/teams` | `name` (1–256, required), `key` (slug, optional, generated from name). 201, or **200 if a team with that key exists** | D |
+| **`POST /v1/teams` also creates a default escalation policy** named `<Team name> Default`: `is_default: true`, `applicable_severities: null`, created in the same second as the team. Visible in `GET /v1/teams/{uuid}?expand=escalation_policies`. Whether it has steps was not captured | **M (2026-12-10)** |
 | Team object | `object:"team"`, `id`, `name`, `key`, `created_at`, `updated_at` | D |
 | `GET /v1/teams` | `?name=` substring filter; items add `member_count`, `policy_count`, `service_count` | D |
 | `GET /v1/teams/{uuid}` | team plus member list; `?expand=services,escalation_policies` | D |
@@ -89,7 +90,9 @@ Working delete order (M): repoint the last policy step to a `USER` target with e
 | Policy object | `object:"escalation_policy"`, `id`, `name`, `team{id,name,key}`, `is_default`, `applicable_severities`, `repeat_count`, `auto_resolve_after_hours`, `created_at`, `updated_at`; `GET /{uuid}` adds ordered `steps[]` | D |
 | `PATCH /{uuid}` | `policy_name`, `is_default`, `applicable_severities`, `repeat_count`, `auto_resolve_after_hours` | D |
 | Move a policy to another team | not documented; provider forces replacement | U |
-| `DELETE /{uuid}` | 409 `LAST_DEFAULT_POLICY_REQUIRED` for the team's last default policy | M, D |
+| `POST` with `is_default: true` for a team that already has a default policy | 409 `CONCURRENT_DEFAULT_CHANGE` ("The team's default escalation policy changed concurrently with this request. Retry."). **Not a race**: it fails every time, with no other writes in flight, so the name is misleading and retrying does not help. Every team has the auto-created default policy (see Teams) | **M (2026-12-10)** |
+| Adopting the auto-created default policy | PATCH it (`policy_name`, `repeat_count`, other fields) and replace its steps with the step calls below. Works: measured through an `import` block and the provider's update path, which renamed it, set `repeat_count` and replaced its steps. The provider's create does the same for `is_default = true` | **M (2026-12-10)** |
+| `DELETE /{uuid}` | 409 `LAST_DEFAULT_POLICY_REQUIRED` for the team's last default policy. This includes an adopted auto-created policy: it goes with its team, or the provider forgets it first | M, D |
 | Step `POST /{uuid}/steps` | `step_order` (unique positive), `wait_seconds` (0 or ≥60), `target_type`, `target_user_id`, `target_team_id` | D |
 | Step object | `object:"escalation_step"`, `id`, `step_order`, `wait_seconds`, `target_type`, `user{id,display_name,jira_account_id}` or null, `team` or null | D |
 | Step `PATCH /{uuid}/steps/{step_uuid}` | `wait_seconds`, `target_type`, `target_user_id`, `target_team_id`; `step_order` immutable | D |
@@ -139,3 +142,10 @@ Alerts, schedule overrides, bulk endpoints.
    that lists the manual steps.
 4. `phoenixalerts_user` resource on hold until the owner measures user update/delete
    endpoints. The `phoenixalerts_user` data source (documented `GET /v1/users`) ships.
+5. Escalation policy create with `is_default = true` adopts the team's existing default
+   policy (2026-12-10): `GET /v1/teams/{uuid}?expand=escalation_policies`, take the entry with
+   `is_default`, PATCH it and reconcile its steps as an update does, and emit a warning. With no
+   default policy it POSTs as before. Destroy keeps today's behaviour: the 409
+   `LAST_DEFAULT_POLICY_REQUIRED` diagnostic with the manual order. The `escalation_policies`
+   array's item fields (`id`, `name`, `is_default`) are read from the same objects as
+   `GET /{uuid}`; the expanded shape itself is **U** beyond those three fields.

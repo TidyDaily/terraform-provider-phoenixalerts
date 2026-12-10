@@ -527,8 +527,15 @@ resource "phoenixalerts_escalation_policy" "p" {
 			{Config: cfg, Check: func(*terraform.State) error {
 				f.mu.Lock()
 				defer f.mu.Unlock()
-				if n := len(f.policies); n != 1 {
-					return fmt.Errorf("want 1 policy, got %d", n)
+				// The team's auto-created default policy is not the one under test.
+				n := 0
+				for _, p := range f.policies {
+					if !p.IsDefault {
+						n++
+					}
+				}
+				if n != 1 {
+					return fmt.Errorf("want 1 non-default policy, got %d", n)
 				}
 				for _, tm := range f.teams {
 					if len(tm.Members) != 1 || tm.Members[0].InRotation {

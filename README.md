@@ -27,6 +27,12 @@ Set `PHOENIXALERTS_API_KEY` to a management key (`pm_...`). Ingestion (`pi_`) an
 
 - **Services do not choose an escalation policy.** Alerts are routed by the service's team and
   severity to the team's policies (`applicable_severities`, else the default policy).
+- **A new team already has a default escalation policy.** Phoenix Alerts creates `<team name> Default`
+  with every team, and refuses a second default (409 `CONCURRENT_DEFAULT_CHANGE`; the name is
+  misleading, it fails every time). A `phoenixalerts_escalation_policy` with `is_default = true`
+  therefore adopts that policy: it is updated to your configuration (name, steps, fields) and the
+  provider warns. With `is_default = false` a policy is created as usual. Destroying an adopted
+  default policy fails with `LAST_DEFAULT_POLICY_REQUIRED`; see the team destroy sequence below.
 - **A team needs a policy before its first service.** Take the service's `team_id` from the
   policy (`phoenixalerts_escalation_policy.x.team_id`) so Terraform orders them.
 - **Contact methods start unverified.** The person verifies them in the Phoenix Alerts app; the

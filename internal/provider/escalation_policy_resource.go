@@ -62,7 +62,13 @@ func (r *escalationPolicyResource) Schema(_ context.Context, _ resource.SchemaRe
 		MarkdownDescription: "An escalation policy of a team: who is paged, in order, when an alert is not acknowledged. " +
 			"An alert is routed by its service's team and severity to the policy whose `applicable_severities` match, " +
 			"or to the team's default policy. Services cannot choose a policy. " +
-			"A team's last default policy cannot be deleted on its own; see the `LAST_DEFAULT_POLICY_REQUIRED` diagnostic.",
+			"Phoenix Alerts creates a default policy named `<team name> Default` with every team. " +
+			"Creating a policy with `is_default = true` adopts that policy (its name, steps and other fields are updated to match " +
+			"your configuration, and a warning is emitted) instead of creating a second one, which the API refuses with " +
+			"`CONCURRENT_DEFAULT_CHANGE`. The adopted policy is the team's last default policy, so deleting this resource fails with " +
+			"`LAST_DEFAULT_POLICY_REQUIRED`: the policy goes when its team is deleted. To release it first, forget it " +
+			"(`terraform state rm`, or a `removed` block with `destroy = false`); the team resource documents the full order. " +
+			"A policy with `is_default = false` is created normally.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -80,10 +86,11 @@ func (r *escalationPolicyResource) Schema(_ context.Context, _ resource.SchemaRe
 				Validators:          []validator.String{stringvalidator.LengthBetween(1, 255)},
 			},
 			"is_default": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "Whether this is the team's default policy, used for severities no other policy covers. Left to the API when unset.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "Whether this is the team's default policy, used for severities no other policy covers. Left to the API when unset. " +
+					"When `true`, the team's existing auto-created default policy is adopted instead of a new one being created.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"applicable_severities": schema.SetAttribute{
 				Optional:            true,
@@ -285,6 +292,31 @@ func (r *escalationPolicyResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	// Creating a team also creates its default policy, and POSTing a second default fails with
+	// 409 CONCURRENT_DEFAULT_CHANGE every time (M). Adopt the existing one instead.
+	if !plan.IsDefault.IsNull() && !plan.IsDefault.IsUnknown() && plan.IsDefault.ValueBool() {
+		existing, err := r.teamDefault(ctx, plan.TeamID.ValueString())
+		if err != nil {
+			addAPIError(&resp.Diagnostics, "look up the team's default escalation policy", err)
+			return
+		}
+		if existing != nil {
+			resp.Diagnostics.AddWarning("Adopted the team's existing default escalation policy",
+				fmt.Sprintf("Phoenix Alerts creates a default escalation policy with every team, so policy %s (%q) was "+
+					"updated to match this configuration instead of creating a new one. Destroying this resource "+
+					"will fail with LAST_DEFAULT_POLICY_REQUIRED; see the resource documentation.", existing.ID, existing.Name))
+			plan.ID = types.StringValue(existing.ID)
+			// State is saved only after the policy is reconciled: a tainted adopted policy would be
+			// replaced on the next apply, and its delete is refused. A failed adoption is safe to retry.
+			r.apply(ctx, &plan, &resp.Diagnostics)
+			if !resp.Diagnostics.HasError() {
+				resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+			}
+			return
+		}
+	}
+
 	body := plan.fieldsBody(ctx, &resp.Diagnostics)
 	body["team_uuid"] = plan.TeamID.ValueString()
 	steps := make([]map[string]any, len(plan.Steps))
@@ -307,6 +339,23 @@ func (r *escalationPolicyResource) Create(ctx context.Context, req resource.Crea
 	if !resp.Diagnostics.HasError() {
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	}
+}
+
+// teamDefault returns the team's default policy (M: `is_default` on the expanded policy list),
+// or nil when it has none.
+func (r *escalationPolicyResource) teamDefault(ctx context.Context, teamID string) (*client.EscalationPolicy, error) {
+	var t struct {
+		Policies []client.EscalationPolicy `json:"escalation_policies"`
+	}
+	if _, err := r.client.Do(ctx, http.MethodGet, "/teams/"+teamID+"?expand=escalation_policies", nil, &t); err != nil {
+		return nil, err
+	}
+	for i := range t.Policies {
+		if t.Policies[i].IsDefault {
+			return &t.Policies[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func (r *escalationPolicyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -334,10 +383,19 @@ func (r *escalationPolicyResource) Update(ctx context.Context, req resource.Upda
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	r.apply(ctx, &plan, &resp.Diagnostics)
+	if !resp.Diagnostics.HasError() {
+		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	}
+}
+
+// apply makes the stored policy plan.ID match plan: PATCH the fields, reconcile the steps, read
+// it back into plan. Shared by Update and by Create when it adopts the team's default policy.
+func (r *escalationPolicyResource) apply(ctx context.Context, plan *policyModel, diags *diag.Diagnostics) {
 	id := plan.ID.ValueString()
 	base := "/escalation-policies/" + id
-	if _, err := r.client.Do(ctx, http.MethodPatch, base, plan.fieldsBody(ctx, &resp.Diagnostics), nil); err != nil {
-		addAPIError(&resp.Diagnostics, "update escalation policy", err)
+	if _, err := r.client.Do(ctx, http.MethodPatch, base, plan.fieldsBody(ctx, diags), nil); err != nil {
+		addAPIError(diags, "update escalation policy", err)
 		return
 	}
 
@@ -349,7 +407,7 @@ func (r *escalationPolicyResource) Update(ctx context.Context, req resource.Upda
 		if err == nil {
 			err = fmt.Errorf("policy %s not found", id)
 		}
-		addAPIError(&resp.Diagnostics, "read escalation policy steps", err)
+		addAPIError(diags, "read escalation policy steps", err)
 		return
 	}
 	var lastOrder int64
@@ -362,7 +420,7 @@ func (r *escalationPolicyResource) Update(ctx context.Context, req resource.Upda
 				continue
 			}
 			if _, err := r.client.Do(ctx, http.MethodPatch, base+"/steps/"+cur.Steps[i].ID, stepBody(s), nil); err != nil {
-				addAPIError(&resp.Diagnostics, fmt.Sprintf("update escalation step %d", i+1), err)
+				addAPIError(diags, fmt.Sprintf("update escalation step %d", i+1), err)
 				return
 			}
 			continue
@@ -371,21 +429,18 @@ func (r *escalationPolicyResource) Update(ctx context.Context, req resource.Upda
 		body := stepBody(s)
 		body["step_order"] = lastOrder
 		if _, err := r.client.Do(ctx, http.MethodPost, base+"/steps", body, nil); err != nil {
-			addAPIError(&resp.Diagnostics, fmt.Sprintf("add escalation step %d", i+1), err)
+			addAPIError(diags, fmt.Sprintf("add escalation step %d", i+1), err)
 			return
 		}
 	}
 	for _, s := range cur.Steps[min(len(plan.Steps), len(cur.Steps)):] {
 		if _, err := r.client.Do(ctx, http.MethodDelete, base+"/steps/"+s.ID, nil, nil); err != nil && !client.IsNotFound(err) {
-			addAPIError(&resp.Diagnostics, "delete escalation step", err)
+			addAPIError(diags, "delete escalation step", err)
 			return
 		}
 	}
 
-	r.refresh(ctx, &plan, &resp.Diagnostics)
-	if !resp.Diagnostics.HasError() {
-		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	}
+	r.refresh(ctx, plan, diags)
 }
 
 func (r *escalationPolicyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

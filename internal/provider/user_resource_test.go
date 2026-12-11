@@ -79,6 +79,18 @@ resource "phoenixalerts_user" "kaio" {
 				Check:  checkUser(f, "ACTIVE", nil),
 			},
 			{
+				// Regression: an email-only change would reactivate the same user and keep the old email.
+				Config: hcl(url, nil, `
+resource "phoenixalerts_user" "kaio" {
+  jira_account_id = "jira-kaio"
+  display_name    = "Kaio"
+  email           = "kaio.fellipe@example.com"
+  role            = "OWNER"
+}
+`),
+				ExpectError: regexp.MustCompile(`Email change not supported`),
+			},
+			{
 				ResourceName:      "phoenixalerts_user.kaio",
 				ImportState:       true,
 				ImportStateVerify: true,

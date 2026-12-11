@@ -19,6 +19,7 @@ import (
 var (
 	_ resource.ResourceWithConfigure   = &userResource{}
 	_ resource.ResourceWithImportState = &userResource{}
+	_ resource.ResourceWithModifyPlan  = &userResource{}
 )
 
 func NewUserResource() resource.Resource { return &userResource{} }
@@ -66,9 +67,10 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"email": schema.StringAttribute{
 				Required: true,
-				// shortcut: an email change through PATCH is not measured, so it replaces the user; measure it to update in place.
-				MarkdownDescription: "Email. Phoenix seeds it as the user's first contact method. Changing it replaces the user.",
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				// shortcut: an email change is not measured, so it is only allowed with a new jira_account_id; measure PATCH to update in place.
+				MarkdownDescription: "Email. Phoenix seeds it as the user's first contact method. It can change only together with " +
+					"`jira_account_id`, which replaces the user; change the email of an existing user in Phoenix, then update the configuration.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"role": schema.StringAttribute{
 				Optional:            true,
@@ -148,6 +150,25 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 	plan.fill(u)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+}
+
+// ModifyPlan rejects an email-only change. Replacing the user would deactivate it and POST the same
+// jira_account_id, which reactivates the same record (M); whether that POST updates the email is not measured.
+func (r *userResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var state, plan userResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || plan.Email.IsUnknown() || plan.JiraAccountID.IsUnknown() {
+		return
+	}
+	if !plan.Email.Equal(state.Email) && plan.JiraAccountID.Equal(state.JiraAccountID) {
+		resp.Diagnostics.AddAttributeError(path.Root("email"), "Email change not supported",
+			"Changing email without changing jira_account_id would reactivate the same Phoenix user, and the API is not known to "+
+				"update the email that way. Change the email in Phoenix, then set it here to match.")
+	}
 }
 
 func samePtr(a, b *string) bool {

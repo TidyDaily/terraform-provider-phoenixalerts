@@ -27,7 +27,7 @@ resource "phoenixalerts_user" "kaio" {
 ### Required
 
 - `display_name` (String) Display name, 1–256 characters.
-- `email` (String) Email. Phoenix seeds it as the user's first contact method. Changing it replaces the user.
+- `email` (String) Email. Phoenix seeds it as the user's first contact method. It can change only together with `jira_account_id`, which replaces the user; change the email of an existing user in Phoenix, then update the configuration.
 - `jira_account_id` (String) Jira account ID, 1–256 characters. Phoenix does not check it against Jira. Changing it replaces the user.
 
 ### Optional

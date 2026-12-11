@@ -71,9 +71,9 @@ Measured 2026-12-11 on one throwaway user (create, read, patch each field, delet
 | `contact_methods` on users in `GET /v1/users` | documented as an array; **measured wrong** (2026-12-09): live returns a per-type summary `{"email":{"status":<string>},"phone":{"status":<string>}}` with no id, address or number. Status values not captured; treat as opaque. The provider ignores it on user lookups | **M (docs wrong)** |
 | `contact_methods` with `?expand=contact_methods` | documented as an array of contact method objects; not measured. The contact method resource read needs this and fails with a clear error if it is not an array | **U** |
 | `GET /v1/users/{uuid}` | 200, user object with `contact_methods` as a full array (unlike the list). Still 200 for an inactive user | M |
-| `PATCH /v1/users/{uuid}` | 200, returns the user. `display_name`, `role`, `timezone` (null clears it) update. `jira_account_id` is accepted with 200 and **ignored**. `email` was sent unchanged only; a change is not measured, so the provider replaces the user | M |
+| `PATCH /v1/users/{uuid}` | 200, returns the user. `display_name`, `role`, `timezone` (null clears it) update. `jira_account_id` is accepted with 200 and **ignored**. `email` was sent unchanged only; a change is not measured, so the provider rejects an email-only change at plan time | M |
 | `DELETE /v1/users/{uuid}` | 200, returns the user with `status: INACTIVE`: a soft delete. DELETE of a user who is a team member: not measured | M |
-| Replacing a user (new `jira_account_id` or `email`) | deactivate, then POST. Whether POST reactivates an inactive user matched by email, or conflicts with it, is not measured | U |
+| Replacing a user (new `jira_account_id`, optionally with a new `email`) | deactivate, then POST. Whether POST reactivates an inactive user matched by email, or conflicts with it, is not measured | U |
 
 ## Contact methods: `/v1/users/{uuid}/contact-methods`
 

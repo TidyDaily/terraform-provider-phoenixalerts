@@ -5,7 +5,7 @@ built on `terraform-plugin-framework`.
 
 | Resources | Data sources |
 |---|---|
-| `phoenixalerts_team`, `phoenixalerts_team_member`, `phoenixalerts_team_schedule`, `phoenixalerts_contact_method`, `phoenixalerts_escalation_policy`, `phoenixalerts_service`, `phoenixalerts_maintenance_window` | `phoenixalerts_team`, `phoenixalerts_user`, `phoenixalerts_service` |
+| `phoenixalerts_user`, `phoenixalerts_team`, `phoenixalerts_team_member`, `phoenixalerts_team_schedule`, `phoenixalerts_contact_method`, `phoenixalerts_escalation_policy`, `phoenixalerts_service`, `phoenixalerts_maintenance_window` | `phoenixalerts_team`, `phoenixalerts_user`, `phoenixalerts_service` |
 
 Every resource supports `terraform import`. Reference docs are in [`docs/`](docs/) and
 examples in [`examples/`](examples/). [`docs/api-notes.md`](docs/api-notes.md) records which API
@@ -45,8 +45,11 @@ Set `PHOENIXALERTS_API_KEY` to a management key (`pm_...`). Ingestion (`pi_`) an
   3. destroy members, then the team. Deleting the team removes its policies.
 
   The provider reports each 409 with these steps; it does not repoint steps for you.
-- **Not in v1:** users (create/update/delete endpoints are not documented; use the
-  `phoenixalerts_user` data source), API keys (the secret would land in state), schedule
+- **Users:** destroying a `phoenixalerts_user` deactivates the user; Phoenix keeps the
+  record, and creating the same `jira_account_id` again reactivates it. A new user's email
+  contact method starts unverified, so the person must sign in and verify it before a
+  team step can reach them.
+- **Not in v1:** API keys (the secret would land in state), schedule
   overrides, alerts.
 
 ## Development

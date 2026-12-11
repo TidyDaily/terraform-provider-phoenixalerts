@@ -43,6 +43,8 @@ type fSchedule struct {
 }
 type fUser struct {
 	ID, JiraAccountID, DisplayName, Email string
+	Role, Status                          string
+	Timezone                              *string
 	Contacts                              []*fContact
 }
 type fContact struct {
@@ -85,11 +87,11 @@ func newFakeAPI(t *testing.T) (*fakeAPI, string) {
 	return f, srv.URL + "/v1"
 }
 
-// seedUser adds a user with a verified email contact method (users have no resource in v1).
+// seedUser adds a user with a verified email contact method.
 func (f *fakeAPI) seedUser(jira, name, email string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	u := &fUser{ID: f.id("user"), JiraAccountID: jira, DisplayName: name, Email: email}
+	u := &fUser{ID: f.id("user"), JiraAccountID: jira, DisplayName: name, Email: email, Role: "MEMBER", Status: "ACTIVE"}
 	u.Contacts = []*fContact{{ID: f.id("cm"), Type: "EMAIL", Value: email, Status: "VERIFIED", Primary: true, Enabled: true}}
 	f.users[u.ID] = u
 	return u.ID
@@ -207,6 +209,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.schedule(w, r.Method, p[1], body)
 	case "GET users":
 		f.listUsers(w, r)
+	case "POST users":
+		f.createUser(w, body)
+	case "GET users/{}", "PATCH users/{}", "DELETE users/{}":
+		f.user(w, r.Method, p[1], body)
 	case "POST users/{}/contact-methods", "PATCH users/{}/contact-methods/{}", "DELETE users/{}/contact-methods/{}":
 		f.contact(w, r.Method, p, body)
 	case "POST escalation-policies":
@@ -463,8 +469,14 @@ func (f *fakeAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 		if j := r.URL.Query().Get("jira_account_id"); j != "" && j != u.JiraAccountID {
 			continue
 		}
-		o := obj{"object": "user", "id": u.ID, "jira_account_id": u.JiraAccountID, "display_name": u.DisplayName,
-			"email": u.Email, "timezone": nil, "role": "MEMBER", "status": "ACTIVE", "created_at": fakeStamp, "updated_at": fakeStamp}
+		want := r.URL.Query().Get("status")
+		if want == "" {
+			want = "ACTIVE" // documented default
+		}
+		if want != "ALL" && u.Status != want {
+			continue
+		}
+		o := userJSON(u)
 		if strings.Contains(r.URL.Query().Get("expand"), "contact_methods") {
 			cms := []any{}
 			for _, c := range u.Contacts {
@@ -478,6 +490,64 @@ func (f *fakeAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 		items = append(items, o)
 	}
 	list(w, r, items)
+}
+
+func userJSON(u *fUser) obj {
+	return obj{"object": "user", "id": u.ID, "jira_account_id": u.JiraAccountID, "display_name": u.DisplayName,
+		"email": u.Email, "timezone": u.Timezone, "role": u.Role, "status": u.Status, "teams": []any{},
+		"created_at": fakeStamp, "updated_at": fakeStamp}
+}
+
+// createUser follows the live API (M, 2026-12-11): 201 for a new user and for reactivating an inactive
+// one (same id, fields not sent are kept), 409 for an active one, unverified email contact method seeded.
+func (f *fakeAPI) createUser(w http.ResponseWriter, b obj) {
+	for _, u := range f.users {
+		if u.JiraAccountID != str(b, "jira_account_id") { // matching on email is not measured
+			continue
+		}
+		if u.Status == "ACTIVE" {
+			apiError(w, http.StatusConflict, "CONFLICT", "user already exists")
+			return
+		}
+		u.Status, u.DisplayName = "ACTIVE", str(b, "display_name")
+		f.patchUser(u, b)
+		writeJSON(w, http.StatusCreated, userJSON(u))
+		return
+	}
+	u := &fUser{ID: f.id("user"), JiraAccountID: str(b, "jira_account_id"), DisplayName: str(b, "display_name"),
+		Email: str(b, "email"), Role: "MEMBER", Status: "ACTIVE"}
+	f.patchUser(u, b)
+	u.Contacts = []*fContact{{ID: f.id("cm"), Type: "EMAIL", Value: u.Email, Status: "UNVERIFIED", Primary: true, Enabled: true}}
+	f.users[u.ID] = u
+	writeJSON(w, http.StatusCreated, userJSON(u))
+}
+
+// patchUser applies the fields PATCH honours (M); jira_account_id is accepted and ignored.
+func (f *fakeAPI) patchUser(u *fUser, b obj) {
+	if v := str(b, "display_name"); v != "" {
+		u.DisplayName = v
+	}
+	if v := str(b, "role"); v != "" {
+		u.Role = v
+	}
+	if _, ok := b["timezone"]; ok {
+		u.Timezone = strPtr(b, "timezone")
+	}
+}
+
+func (f *fakeAPI) user(w http.ResponseWriter, method, id string, b obj) {
+	u := f.users[id]
+	if u == nil {
+		apiError(w, http.StatusNotFound, "NOT_FOUND", "user not found")
+		return
+	}
+	switch method {
+	case http.MethodPatch:
+		f.patchUser(u, b)
+	case http.MethodDelete:
+		u.Status = "INACTIVE" // soft delete (M): GET keeps returning the user
+	}
+	writeJSON(w, http.StatusOK, userJSON(u))
 }
 
 func (f *fakeAPI) contact(w http.ResponseWriter, method string, p []string, b obj) {

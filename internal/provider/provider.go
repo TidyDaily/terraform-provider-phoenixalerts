@@ -93,6 +93,7 @@ func (p *phoenixProvider) Configure(ctx context.Context, req provider.ConfigureR
 func (p *phoenixProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewTeamResource,
+		NewUserResource,
 		NewTeamMemberResource,
 		NewTeamScheduleResource,
 		NewContactMethodResource,

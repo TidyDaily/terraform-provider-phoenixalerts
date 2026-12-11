@@ -58,16 +58,22 @@ Working delete order (M): repoint the last policy step to a `USER` target with e
 | Shape of `members[]` in the GET response | user UUID strings or objects with `id` | **U** |
 | Overrides `POST/GET/DELETE .../schedule/overrides`, reasons `VACATION`, `SWAP`, `UNAVAILABLE`, `OTHER` | not in v1 scope | M, D |
 
-## Users: `/v1/users` (resource on hold, owner measuring)
+## Users: `/v1/users`
+
+Measured 2026-12-11 on one throwaway user (create, read, patch each field, delete, recreate, delete).
 
 | Call | Body / response | Source |
 |---|---|---|
 | `POST /v1/users` | `jira_account_id` (1–256, req), `display_name` (1–256, req), `email` (req, seeded as first contact method), `role` `OWNER`/`MEMBER`, `timezone` (IANA or null). 201; 200 + `reactivated:true` for an inactive user; 409 if active | D |
+| `POST /v1/users`, live | `jira_account_id` is not checked against Jira. New user: 201, plus an `EMAIL` contact method with `verification_status: UNVERIFIED`. Inactive user with the same `jira_account_id`: **201** (not 200), same `id`, status back to `ACTIVE`, no `reactivated` field; a field left out of the body (`timezone`) keeps its old value. 409 if active: not measured | **M (docs differ)** |
 | User object | `object:"user"`, `id`, `jira_account_id`, `display_name`, `email`, `timezone`, `role`, `status`, `created_at`, `updated_at`, `teams[]`, `reactivated` | D |
 | `GET /v1/users` | `?jira_account_id=`, `?status=ACTIVE|INACTIVE|ALL` (default ACTIVE), `?expand=contact_methods,teams` | D |
 | `contact_methods` on users in `GET /v1/users` | documented as an array; **measured wrong** (2026-12-09): live returns a per-type summary `{"email":{"status":<string>},"phone":{"status":<string>}}` with no id, address or number. Status values not captured; treat as opaque. The provider ignores it on user lookups | **M (docs wrong)** |
 | `contact_methods` with `?expand=contact_methods` | documented as an array of contact method objects; not measured. The contact method resource read needs this and fails with a clear error if it is not an array | **U** |
-| `GET/PATCH/DELETE /v1/users/{uuid}` | **not documented, not measured**; the provider does not call them | U |
+| `GET /v1/users/{uuid}` | 200, user object with `contact_methods` as a full array (unlike the list). Still 200 for an inactive user | M |
+| `PATCH /v1/users/{uuid}` | 200, returns the user. `display_name`, `role`, `timezone` (null clears it) update. `jira_account_id` is accepted with 200 and **ignored**. `email` was sent unchanged only; a change is not measured, so the provider replaces the user | M |
+| `DELETE /v1/users/{uuid}` | 200, returns the user with `status: INACTIVE`: a soft delete. DELETE of a user who is a team member: not measured | M |
+| Replacing a user (new `jira_account_id` or `email`) | deactivate, then POST. Whether POST reactivates an inactive user matched by email, or conflicts with it, is not measured | U |
 
 ## Contact methods: `/v1/users/{uuid}/contact-methods`
 
@@ -140,8 +146,8 @@ Alerts, schedule overrides, bulk endpoints.
    place with `PATCH`; only `ends_at` is measured.
 3. Team destroy: no automatic step repointing. A 409 on delete becomes a diagnostic
    that lists the manual steps.
-4. `phoenixalerts_user` resource on hold until the owner measures user update/delete
-   endpoints. The `phoenixalerts_user` data source (documented `GET /v1/users`) ships.
+4. `phoenixalerts_user` resource ships after the owner measured user update and delete
+   (2026-12-11). Destroy deactivates; an inactive user reads as deleted.
 5. Escalation policy create with `is_default = true` adopts the team's existing default
    policy (2026-12-10): `GET /v1/teams/{uuid}?expand=escalation_policies`, take the entry with
    `is_default`, PATCH it and reconcile its steps as an update does, and emit a warning. With no
